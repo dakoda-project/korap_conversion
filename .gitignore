@@ -1,0 +1,18 @@
+# Corpora are not part of the repository
+corpora/
+# dakoda-core download and index cache
+.dakoda/
+
+# Build outputs
+build/
+target/
+
+# Downloaded tools
+bin/
+lib/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
