@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAKODA Search</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1f2328; --muted: #6a737d; --border: #d8dadd;
+    --accent: #1f6feb; --accent-text: #ffffff; --match-bg: #fff3c4; --match-text: #3d2e00;
+    --error-bg: #fdecea; --error-text: #8a1c12; --row-hover: #f2f5f9; --note-bg: #eef4ff; --detail-bg: #eaf0f8;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171a; --panel: #1d2024; --text: #e6e8eb; --muted: #9aa3ad; --border: #33383e;
+      --accent: #4c8dff; --accent-text: #0b1020; --match-bg: #5a4a10; --match-text: #fff3c4;
+      --error-bg: #3b1714; --error-text: #ffb4ab; --row-hover: #23272c; --note-bg: #1c2840; --detail-bg: #1a2230;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header a { font-size: 13px; color: var(--accent); text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+  /* both forms: field(s) on the left, a button of the same width on the right */
+  form { display: grid; grid-template-columns: 1fr 11em; gap: 8px; align-items: end; }
+  form button { width: 100%; }
+  form > :not(button) { grid-column: 1; }
+  form .corpus { justify-self: start; max-width: 100%; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .field > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .field > input, form.nl input { width: 100%; min-width: 0; }
+  form.nl { margin-bottom: 8px; }
+  form.nl input { font-size: 15px; }
+  form.nl button { background: var(--panel); color: var(--accent); }
+  .nlinfo { font-size: 13px; margin: 0 0 12px; padding: 8px 12px; border-radius: 6px; background: var(--note-bg); }
+  .nlinfo.warn { background: var(--error-bg); color: var(--error-text); }
+  .nlinfo code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .nlinfo .hint { color: var(--muted); }
+  select, input, button { font: inherit; color: inherit; border: 1px solid var(--border);
+         border-radius: 6px; padding: 8px 10px; background: var(--panel); min-width: 0; }
+  input[type=text] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+  button { background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+           cursor: pointer; font-weight: 600; padding: 8px 18px; }
+  button:disabled { opacity: .5; cursor: default; }
+  select:focus, input:focus, button:focus-visible, th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .row { margin: 10px 0 0; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .row code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel);
+           border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; cursor: pointer; color: var(--text); }
+  .row code:hover { border-color: var(--accent); }
+  form .examples { margin: 0; }
+  .row.columns { margin: 0 0 8px; }
+  .row label { display: inline-flex; gap: 4px; align-items: center; color: var(--text); cursor: pointer; margin-right: 6px; }
+  .status { margin: 20px 0 8px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .status strong { color: var(--text); }
+  .note { background: var(--note-bg); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 13px; }
+  .error { background: var(--error-bg); color: var(--error-text); border-radius: 6px; padding: 10px 12px; margin-top: 20px; white-space: pre-wrap; }
+  .pager { display: flex; gap: 6px; align-items: center; }
+  .pager button { background: var(--panel); color: var(--text); border-color: var(--border); padding: 4px 12px; font-weight: 500; }
+  .results { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; table-layout: auto; }
+  td, th { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: var(--row-hover); }
+  tr.hit { cursor: pointer; }
+  tr.hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* disclosure marker in front of every hit */
+  tr.hit > td:first-child { position: relative; padding-left: 26px; }
+  tr.hit > td:first-child::before { content: "▸"; position: absolute; left: 10px; top: 6px; direction: ltr;
+                                    color: var(--muted); font-size: 15px; line-height: 1.3; }
+  tr.hit[aria-expanded=true] > td:first-child::before { content: "▾"; color: var(--accent); }
+  /* an opened hit and its details form one block: tinted, with an accent bar on the left */
+  tr.hit[aria-expanded=true], tr.hit[aria-expanded=true]:hover { background: var(--detail-bg); }
+  tr.hit[aria-expanded=true] > td { border-top: 2px solid var(--accent); border-bottom: 0; font-weight: 600; }
+  tr.hit[aria-expanded=true] > td:first-child, tr.detail > td { box-shadow: inset 4px 0 var(--accent); }
+  tr.detail > td { background: var(--detail-bg); padding: 4px 10px 16px 18px; border-bottom: 2px solid var(--accent); }
+  tr.detail:hover { background: none; }
+  .detail-meta { font-size: 13px; color: var(--muted); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .detail-meta b { color: var(--text); font-weight: 600; }
+  .anno { overflow: auto; max-height: 26em; display: inline-block; max-width: 100%; vertical-align: top;
+          border: 1px solid var(--border); border-radius: 6px; }
+  .anno thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  .anno table { width: auto; font-size: 13px; background: var(--panel); border-collapse: separate; border-spacing: 0; }
+  .anno th, .anno td { padding: 3px 10px; white-space: nowrap; }
+  .anno th { font-size: 11px; }
+  .anno td.num { color: var(--muted); text-align: right; }
+  .anno tr.in-match td { background: var(--match-bg); color: var(--match-text); }
+  .anno tr.in-match td.num { color: inherit; }
+  .anno td.tok { font-weight: 600; }
+  .anno .head { color: var(--muted); }
+  /* dependency diagram */
+  /* contain: the wide diagram must not widen the results table; it scrolls inside its box */
+  .detail-body { display: flex; gap: 8px; align-items: flex-start; contain: inline-size; }
+  .detail-body .anno { flex: 0 0 auto; }
+  .deps { flex: 1 1 0; min-width: 0; overflow-x: auto; background: var(--panel); border: 1px solid var(--border);
+          border-radius: 6px; }
+  @media (max-width: 900px) {
+    .detail-body { flex-direction: column; }
+    .deps { width: 100%; flex: none; }
+  }
+  .deps svg { display: block; }
+  .deps .arc { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+  .deps .arrow { fill: var(--muted); }
+  .deps .lbl { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text); }
+  .deps .lbl-bg { fill: var(--panel); }
+  .deps .word { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text); }
+  .deps .tag { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }
+  .deps .stage { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--accent); }
+  .deps .hl { fill: var(--match-bg); }
+  .deps .in-match .word { fill: var(--match-text); }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  th button:hover { color: var(--text); }
+  th .arrow { font-size: 10px; min-width: 8px; }
+  th.sorted { color: var(--text); }
+  th.left, td.left { text-align: right; }
+  th.match, td.match { text-align: center; }
+  td.left { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 34%; direction: rtl; }
+  td.left span { direction: ltr; unicode-bidi: plaintext; }
+  td.match { white-space: nowrap; }
+  td.match.long { white-space: normal; min-width: 16em; max-width: 28em; }
+  td.match mark { background: var(--match-bg); color: var(--match-text); padding: 1px 4px; border-radius: 3px; font-weight: 600;
+                  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  td.right { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 0; width: 34%; }
+  td.small { font-size: 13px; white-space: nowrap; }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .na { color: var(--muted); }
+  @media (max-width: 720px) {
+    form, form.nl { grid-template-columns: 1fr; }
+    #search { order: 1; }  /* below corpus and examples, after everything it submits */
+    td.left, td.right { width: auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DAKODA Search</h1>
+    <!-- __KORAP_URL__ is filled in by scripts/ui.py -->
+    <a id="korap-link" href="__KORAP_URL__/" target="_blank" rel="noopener"
+       title="Open the current query in KorAP's own interface (Kalamar)">Open in KorAP ↗</a>
+  </header>
+  <form id="nlform" class="nl">
+    <input id="nl" type="search" aria-label="Describe what you are looking for"
+           placeholder="Describe what you are looking for, e.g. „Nebensätze mit weil und Verb am Ende“ or “two adjectives before a noun”" autocomplete="off">
+    <button id="translate" type="submit">Translate to CQP</button>
+  </form>
+  <div id="nlinfo" class="nlinfo" hidden></div>
+  <form id="form">
+    <label class="field"><span>CQP query</span>
+      <input id="query" type="text" placeholder='e.g. [l="gehen" & p="VVFIN"]' autocomplete="off" spellcheck="false"></label>
+    <button id="search" type="submit">Search</button>
+    <label class="field corpus"><span>Corpus</span>
+      <select id="corpus"><option value="">Loading corpora…</option></select></label>
+    <div class="row examples" id="examples">Examples:</div>
+  </form>
+  <div id="out"></div>
+</main>
+<script>
+const PAGE_SIZE = 25;
+const FETCH_SIZE = 50;     // KorAP returns at most 50 matches per request
+const SORT_LIMIT = 2000;   // sorting needs all hits in the browser; fetch at most this many
+const EXAMPLES = [
+  '"Haus"',
+  '[orth="haus"%c]',
+  '[l="gehen"]',
+  '[p="VVFIN"] [p="PPER"]',
+  '[u="ADJ"] [u="NOUN"]',
+  '[l="weil"] []{0,5} [p="VVFIN"]',
+  '<s> [p="PW.*"]',
+  '<stage/c=SVO>',
+  '<stage/c=SEP> [l="haben"]',
+  '<stage/c=INV>',
+  '<stage/c=VEND> [p="VMFIN"]',
+];
+const VIEW_LABEL = { learner: "learner text", TH: "target hypothesis" };
+const CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const collator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
+
+// Columns: key, header, optional (can be hidden), default visibility, cell renderer, sort key
+const COLUMNS = [
+  { key: "left", label: "Left context", sortKey: h => h.left.split(" ").reverse().join(" ") },
+  { key: "match", label: "Match", sortKey: h => h.match },
+  { key: "right", label: "Right context", sortKey: h => h.right },
+  { key: "cefr", label: "CEFR", optional: true, show: true,
+    sortKey: h => { const i = CEFR_ORDER.indexOf(h.cefr); return i < 0 ? null : i; } },
+  { key: "l1", label: "L1", optional: true, show: true, sortKey: h => h.l1 || null },
+  { key: "corpus", label: "Corpus", optional: true, show: false, sortKey: h => h.corpus },
+  { key: "text", label: "Text", optional: true, show: false, sortKey: h => h.text },
+];
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+};
+const storage = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode etc. */ } },
+};
+
+// --- column visibility -------------------------------------------------------
+const visible = Object.assign(
+  Object.fromEntries(COLUMNS.map(c => [c.key, c.optional ? c.show : true])),
+  storage.get("dakoda-search-columns") || {});
+
+// shown directly above the results table (see render)
+const columnsRow = el("div", { className: "row columns" }, "Columns:");
+for (const c of COLUMNS.filter(c => c.optional)) {
+  const box = el("input", { type: "checkbox", checked: visible[c.key] });
+  box.addEventListener("change", () => {
+    visible[c.key] = box.checked;
+    storage.set("dakoda-search-columns", Object.fromEntries(COLUMNS.filter(c => c.optional).map(c => [c.key, visible[c.key]])));
+    render();
+  });
+  columnsRow.append(el("label", {}, box, c.label));
+}
+
+// --- corpora -----------------------------------------------------------------
+async function loadCorpora() {
+  const select = $("corpus");
+  let corpora = [];
+  try {
+    corpora = await (await fetch("corpora.json")).json();
+  } catch (e) { /* the select still offers "all corpora" */ }
+  const fmt = n => n == null ? "" : ` (${n.toLocaleString()} texts)`;
+  select.replaceChildren(
+    el("option", { value: "", textContent: "All corpora" }),
+    el("option", { value: 'view="learner"', textContent: "All learner corpora" }),
+    el("option", { value: 'view="TH"', textContent: "All target hypothesis corpora" }),
+  );
+  for (const view of ["learner", "TH"]) {
+    const group = el("optgroup", { label: VIEW_LABEL[view] });
+    for (const c of corpora.filter(c => c.view === view)) {
+      group.append(el("option", { value: `corpusSigle="${c.sigle}"`, textContent: `${c.sigle}${fmt(c.documents)}`, title: c.title }));
+    }
+    if (group.children.length) select.append(group);
+  }
+  const other = corpora.filter(c => !VIEW_LABEL[c.view]);
+  if (other.length) {
+    const group = el("optgroup", { label: "other" });
+    other.forEach(c => group.append(el("option", { value: `corpusSigle="${c.sigle}"`, textContent: c.sigle + fmt(c.documents) })));
+    select.append(group);
+  }
+}
+
+// --- foundry prefixes ----------------------------------------------------------
+// KorAP is configured with dakoda as default foundry (lib/kustvakt-lite.conf), which covers
+// l, p and c. KorAP has no default for u (UD tags) and ignores it for dependencies, so the
+// page lets users write u and d without a prefix and adds dakoda/ before sending the query.
+function outsideQuotes(q, fn) {
+  return q.split(/("(?:[^"\\]|\\.)*")/).map((part, i) => i % 2 ? part : fn(part)).join("");
+}
+const shortQuery = q => outsideQuotes(q, s => s.replace(/(^|[^\w/])dakoda\/(?=[plcud]\b)/g, "$1"));
+const korapQuery = q => outsideQuotes(q, s => s.replace(/(^|[^\w/])(?=(?:u\s*!?=|d\[))/g, "$1dakoda/"));
+
+// Stage tags that KorAP handles reliably (see scripts/nl2cqp.py, stage_problem)
+const STAGE_TAG = String.raw`<stage/c=\w+>`, TOKEN = String.raw`\[(?:[^\]"]|"[^"]*")*\]`;
+const STAGE_OK = new RegExp(String.raw`^\s*(?:${STAGE_TAG}(?:\s*\|\s*${STAGE_TAG})*|${STAGE_TAG}\s*${TOKEN})\s*$`);
+
+// --- state (kept in the URL) ---------------------------------------------------
+function stateFromUrl() {
+  const p = new URLSearchParams(location.search);
+  const sort = COLUMNS.some(c => c.key === p.get("sort")) ? p.get("sort") : "";
+  return {
+    q: shortQuery(p.get("q") || ""), cq: p.get("cq") || "",
+    page: Math.max(1, parseInt(p.get("page") || "1", 10) || 1),
+    sort, desc: sort && p.get("dir") === "desc",
+  };
+}
+
+function pushState() {
+  const p = new URLSearchParams();
+  if (state.q) p.set("q", state.q);
+  if (state.cq) p.set("cq", state.cq);
+  if (state.sort) { p.set("sort", state.sort); if (state.desc) p.set("dir", "desc"); }
+  if (state.page > 1) p.set("page", state.page);
+  const url = "?" + p.toString();
+  if (url !== location.search) history.pushState(null, "", url);
+  updateKorapLink();
+}
+
+// --- KorAP -------------------------------------------------------------------
+function snippetParts(html) {
+  // Only text is taken from KorAP's snippet; its markup is never inserted into the page.
+  const doc = new DOMParser().parseFromString(html || "", "text/html");
+  doc.querySelectorAll(".more").forEach(e => e.remove());
+  const text = sel => (doc.querySelector(sel)?.textContent || "").replace(/\s+/g, " ").trim();
+  return { left: text(".context-left"), match: text(".match"), right: text(".context-right") };
+}
+
+function field(m, key) {
+  const f = (m.fields || []).find(f => f.key === key);
+  if (!f || f.value == null) return "";
+  return Array.isArray(f.value) ? f.value.join(", ") : String(f.value);
+}
+
+const capitalize = s => s.replace(/(^|,\s*)(\p{L})/gu, (_, pre, ch) => pre + ch.toUpperCase());
+
+function toHit(m) {
+  const sigle = field(m, "textSigle") || m.textSigle || "";
+  const parts = sigle.split("/");
+  return {
+    ...snippetParts(m.snippet),
+    sigle, corpus: parts[0] || "", text: parts[parts.length - 1] || "", id: m.matchID || "",
+    title: field(m, "title"), cefr: field(m, "cefr"), l1: capitalize(field(m, "L1")),
+  };
+}
+
+async function fetchPage(q, cq, offset, count) {
+  const params = new URLSearchParams({
+    q: korapQuery(q), ql: "cqp", count, offset, cutoff: "false", fields: "textSigle,title,cefr,L1",
+  });
+  if (cq) params.set("cq", cq);
+  let data;
+  try {
+    data = await (await fetch("api/v1.0/search?" + params)).json();
+  } catch (e) {
+    data = { errors: [[0, "Search failed: " + e.message]] };
+  }
+  if (data.errors?.length) throw new Error(data.errors.map(e => e[1]).join("\n"));
+  return {
+    total: data.meta?.totalResults ?? 0, texts: data.meta?.totalResources ?? 0,
+    hits: (data.matches || []).map(toHit),
+  };
+}
+
+// All hits up to SORT_LIMIT, fetched with a few requests in parallel.
+async function fetchAll(q, cq, first, onProgress) {
+  const wanted = Math.min(first.total, SORT_LIMIT);
+  const offsets = [];
+  for (let o = first.hits.length; o < wanted; o += FETCH_SIZE) offsets.push(o);
+  const pages = new Array(offsets.length);
+  let next = 0, loaded = first.hits.length;
+  const worker = async () => {
+    while (next < offsets.length) {
+      const i = next++;
+      pages[i] = (await fetchPage(q, cq, offsets[i], Math.min(FETCH_SIZE, wanted - offsets[i]))).hits;
+      loaded += pages[i].length;
+      onProgress(loaded, wanted);
+    }
+  };
+  await Promise.all([1, 2, 3, 4].map(worker));
+  return first.hits.concat(...pages).slice(0, wanted);
+}
+
+// --- search + rendering ----------------------------------------------------------
+let state = stateFromUrl();
+// Results of the current query: total counts, the server page shown last, and - once
+// a sort asked for it - up to SORT_LIMIT hits held in the browser.
+// result = {key, total, texts, page: {offset, hits} | null, all: hits | null}
+let result = null;
+let generation = 0;
+
+const complete = r => !!r?.all && r.all.length >= r.total;  // every hit is in the browser
+
+async function update() {
+  const out = $("out");
+  if (!state.q.trim()) { result = null; out.replaceChildren(); return; }
+  const key = JSON.stringify([state.q, state.cq]);
+  if (result?.key !== key) result = null;
+  const offset = (state.page - 1) * PAGE_SIZE;
+  const ready = result && (state.sort || complete(result) ? result.all : result.page?.offset === offset);
+  if (ready) { render(); return; }
+
+  const gen = ++generation;
+  $("search").disabled = true;
+  out.replaceChildren(el("div", { className: "status", textContent: "Searching…" }));
+  try {
+    if (state.sort) {
+      const first = await fetchPage(state.q, state.cq, 0, FETCH_SIZE);
+      if (gen !== generation) return;
+      const progress = (n, total) => {
+        if (gen === generation) out.replaceChildren(el("div", { className: "status",
+          textContent: `Loading hits for sorting… ${n.toLocaleString()} / ${total.toLocaleString()}` }));
+      };
+      const all = first.total > first.hits.length ? await fetchAll(state.q, state.cq, first, progress) : first.hits;
+      if (gen !== generation) return;
+      result = { key, total: first.total, texts: first.texts, page: result?.page || null, all };
+    } else {
+      const page = await fetchPage(state.q, state.cq, offset, PAGE_SIZE);
+      if (gen !== generation) return;
+      result = { key, total: page.total, texts: page.texts, page: { offset, hits: page.hits },
+                 all: result?.all || (offset === 0 && page.hits.length >= page.total ? page.hits : null) };
+    }
+  } catch (e) {
+    if (gen !== generation) return;
+    result = null;
+    out.replaceChildren(el("div", { className: "error", textContent: e.message }));
+    return;
+  } finally {
+    if (gen === generation) $("search").disabled = false;
+  }
+  render();
+}
+
+function sortedHits() {
+  const col = COLUMNS.find(c => c.key === state.sort);
+  if (!col) return result.all;
+  const dir = state.desc ? -1 : 1;
+  return result.all.map((h, i) => ({ h, i, k: col.sortKey(h) })).sort((a, b) => {
+    if (a.k == null || a.k === "") return (b.k == null || b.k === "") ? a.i - b.i : 1;  // missing values last
+    if (b.k == null || b.k === "") return -1;
+    const c = typeof a.k === "number" ? a.k - b.k : collator.compare(a.k, b.k);
+    return c ? c * dir : a.i - b.i;
+  }).map(x => x.h);
+}
+
+function setSort(key) {
+  // ascending -> descending -> unsorted
+  if (state.sort !== key) Object.assign(state, { sort: key, desc: false });
+  else if (!state.desc) state.desc = true;
+  else Object.assign(state, { sort: "", desc: false });
+  state.page = 1;
+  pushState();
+  update();
+}
+
+function goPage(p) {
+  state.page = p;
+  pushState();
+  update();
+  window.scrollTo(0, 0);
+}
+
+function cell(col, h) {
+  const na = () => el("span", { className: "na", textContent: "–", title: "not available" });
+  switch (col.key) {
+    case "left": return el("td", { className: "left", title: h.left }, el("span", { textContent: h.left }));
+    case "match": return el("td", { className: h.match.length > 40 ? "match long" : "match" }, el("mark", { textContent: h.match }));
+    case "right": return el("td", { className: "right", textContent: h.right, title: h.right });
+    case "cefr": return el("td", { className: "small" }, h.cefr || na());
+    case "l1": return el("td", { className: "small" }, h.l1 || na());
+    case "corpus": return el("td", { className: "small", textContent: h.corpus });
+    case "text": return el("td", { className: "small mono", textContent: h.text,
+                                   title: h.sigle + (h.title ? `\n${h.title}` : "") });
+  }
+}
+
+// --- hit details (click a row) -----------------------------------------------
+// KorAP's match info with all foundries returns the hit's sentence with every annotation as
+// nested spans (title="foundry/layer:value"); dependency relations link to the head token.
+const LAYERS = [
+  ["dakoda/l", "Lemma"], ["dakoda/p", "STTS"], ["dakoda/u", "UD"],
+  ["dakoda/c", "Field"], ["stage/c", "Stage"], ["dakoda/d", "Dependency"],
+];
+const SKIP_LAYER = /^(base|dereko)\//;
+const expanded = new Set();   // match IDs of opened rows (kept across re-renders)
+const details = new Map();    // match ID -> Promise of parsed details
+
+function matchInfoUrl(h) {
+  // matchID = "match-" + text sigle + "-p<start>-<end>..."
+  const prefix = "match-" + h.sigle + "-";
+  if (!h.id.startsWith(prefix)) return null;
+  const path = [...h.sigle.split("/"), h.id.slice(prefix.length)].map(encodeURIComponent).join("/");
+  return `api/v1.0/corpus/${path}?foundry=*&spans=true`;
+}
+
+function parseMatchInfo(html, start) {
+  const doc = new DOMParser().parseFromString(html || "", "text/html");
+  const root = doc.querySelector(".match") || doc.body;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const tokens = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent.trim()) continue;   // spaces between tokens
+    const tok = { form: n.textContent.trim(), anno: {}, inMatch: false, head: null };
+    for (let a = n.parentElement; a && a !== root; a = a.parentElement) {
+      if (a.tagName === "MARK") tok.inMatch = true;
+      const id = a.getAttribute("xml:id");
+      if (id && tok.id == null) tok.id = id;
+      const rel = a.getAttribute("xlink:title");
+      const title = rel || a.getAttribute("title");
+      const m = title && title.match(/^([^:]+):(.*)$/);
+      if (!m || SKIP_LAYER.test(m[1])) continue;
+      if (rel) tok.head = (a.getAttribute("xlink:href") || "").replace(/^#/, "");
+      (tok.anno[m[1]] ||= []).unshift(m[2]);   // outer spans first
+    }
+    tokens.push(tok);
+  }
+  // token positions: the first marked token is the match start
+  const first = tokens.findIndex(t => t.inMatch);
+  const offset = first < 0 ? 0 : start - first;
+  const byPos = new Map(tokens.map((t, i) => { t.pos = i + offset; return [t.pos, t]; }));
+  for (const t of tokens) {
+    const p = t.head && t.head.match(/-p(\d+)$/);
+    t.headTok = p ? byPos.get(+p[1]) : null;
+    t.headPos = p ? +p[1] : null;
+  }
+  return { tokens, first: offset };
+}
+
+function loadDetails(h) {
+  if (!details.has(h.id)) {
+    const url = matchInfoUrl(h);
+    const start = +((h.id.match(/-p(\d+)-\d+/) || [])[1] || 0);
+    details.set(h.id, !url ? Promise.reject(new Error("unknown match ID")) :
+      fetch(url).then(r => r.json()).then(d => {
+        if (d.errors) throw new Error(d.errors.map(e => e[1]).join("; "));
+        return parseMatchInfo(d.snippet, start);
+      }));
+    details.get(h.id).catch(() => details.delete(h.id));  // allow a retry
+  }
+  return details.get(h.id);
+}
+
+// Dependency arcs above the sentence, in the manner of spaCy's displaCy (and cas-visualizer):
+// head -> dependent, arrow at the dependent, arc height from how many arcs it spans.
+const SVGNS = "http://www.w3.org/2000/svg";
+const svg = (tag, attrs = {}, ...children) => {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...children);
+  return e;
+};
+let measureCtx;
+function textWidth(text, font) {
+  measureCtx ||= document.createElement("canvas").getContext("2d");
+  measureCtx.font = font;
+  return measureCtx.measureText(text).width;
+}
+
+function dependencyDiagram(info) {
+  const toks = info.tokens;
+  const WORD_FONT = '600 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+  const TAG_FONT = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const LBL_FONT = '11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  const PAD = 12, LEVEL = 26, ARROW = 5;
+
+  // arcs: head -> dependent
+  const index = new Map(toks.map((t, i) => [t, i]));
+  const arcs = toks.flatMap((t, i) => {
+    const label = (t.anno["dakoda/d"] || [])[0];
+    const j = t.headTok ? index.get(t.headTok) : undefined;
+    return label && j !== undefined && j !== i ? [{ dep: i, head: j, label, lo: Math.min(i, j), hi: Math.max(i, j) }] : [];
+  });
+  // level: one above the highest arc nested inside it
+  arcs.sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo));
+  for (const a of arcs) {
+    a.level = 1 + Math.max(0, ...arcs.filter(b => b !== a && b.level && b.lo >= a.lo && b.hi <= a.hi).map(b => b.level));
+  }
+  const maxLevel = Math.max(1, ...arcs.map(a => a.level));
+  // tokens without a head but with dependents are roots
+  const roots = toks.map((t, i) => i).filter(i => !arcs.some(a => a.dep === i) && arcs.some(a => a.head === i));
+
+  // word widths: wide enough for word and tags, and for the label of an arc between neighbours
+  const widths = toks.map(t => Math.max(28,
+    textWidth(t.form, WORD_FONT),
+    textWidth((t.anno["dakoda/u"] || [""])[0], TAG_FONT),
+    textWidth((t.anno["stage/c"] || []).join("/"), TAG_FONT)) + 14);
+  for (const a of arcs.filter(a => a.hi - a.lo === 1)) {
+    const missing = textWidth(a.label, LBL_FONT) + 16 - (widths[a.lo] + widths[a.hi]) / 2;
+    if (missing > 0) { widths[a.lo] += missing; widths[a.hi] += missing; }
+  }
+  const xs = [];
+  let x = PAD;
+  for (const w of widths) { xs.push(x + w / 2); x += w; }
+  const width = x + PAD;
+  const top = 18 + (roots.length ? 10 : 0), base = top + maxLevel * LEVEL + 8;
+  const height = base + 54;
+
+  // spread the arc ends at one word so they do not overlap; lower arcs further out
+  const ends = toks.map(() => ({ left: [], right: [] }));
+  for (const a of arcs) {
+    ends[a.lo].right.push(a); ends[a.hi].left.push(a);
+  }
+  const endX = (i, a) => {
+    const side = a.lo === i ? "right" : "left";
+    const list = ends[i][side].slice().sort((p, q) => q.level - p.level);
+    const k = list.indexOf(a), step = Math.min(5, (widths[i] / 2 - 6) / Math.max(1, list.length));
+    return xs[i] + (side === "right" ? 1 : -1) * (3 + k * step);
+  };
+
+  const g = svg("g");
+  // word row
+  const words = toks.map((t, i) => {
+    const grp = svg("g", t.inMatch ? { class: "in-match" } : {});
+    if (t.inMatch) grp.append(svg("rect", { class: "hl", x: xs[i] - widths[i] / 2 + 2, y: base + 4, width: widths[i] - 4, height: 20, rx: 3 }));
+    const word = svg("text", { class: "word", x: xs[i], y: base + 19, "text-anchor": "middle" });
+    word.textContent = t.form;
+    const tag = svg("text", { class: "tag", x: xs[i], y: base + 36, "text-anchor": "middle" });
+    tag.textContent = (t.anno["dakoda/u"] || [""])[0];
+    grp.append(word, tag);
+    if (t.anno["stage/c"]) {
+      const st = svg("text", { class: "stage", x: xs[i], y: base + 50, "text-anchor": "middle" });
+      st.textContent = t.anno["stage/c"].join("/");
+      grp.append(st);
+    }
+    const title = svg("title");
+    title.textContent = [t.form, ...Object.entries(t.anno).map(([k, v]) => `${k}: ${v.join(" / ")}`)].join("\n");
+    grp.append(title);
+    return grp;
+  });
+  // arcs: square with rounded corners, label at the top
+  const arcEls = arcs.map(a => {
+    const x1 = endX(a.lo, a), x2 = endX(a.hi, a), y = base - a.level * LEVEL, r = Math.min(8, (x2 - x1) / 2);
+    const path = svg("path", { class: "arc",
+      d: `M${x1},${base} V${y + r} Q${x1},${y} ${x1 + r},${y} H${x2 - r} Q${x2},${y} ${x2},${y + r} V${base}` });
+    const ax = a.dep === a.lo ? x1 : x2;
+    const arrow = svg("path", { class: "arrow", d: `M${ax},${base + 1} l${-ARROW},${-ARROW * 1.6} h${2 * ARROW} z` });
+    const lw = textWidth(a.label, LBL_FONT) + 6, mid = (x1 + x2) / 2;
+    const bg = svg("rect", { class: "lbl-bg", x: mid - lw / 2, y: y - 7, width: lw, height: 14, rx: 2 });
+    const lbl = svg("text", { class: "lbl", x: mid, y: y + 4, "text-anchor": "middle" });
+    lbl.textContent = a.label;
+    return svg("g", {}, path, arrow, bg, lbl);
+  });
+  // root: a vertical arrow from the top
+  const rootEls = roots.map(i => {
+    const lbl = svg("text", { class: "lbl", x: xs[i], y: 12, "text-anchor": "middle" });
+    lbl.textContent = "root";
+    return svg("g", {}, lbl,
+      svg("path", { class: "arc", d: `M${xs[i]},16 V${base}` }),
+      svg("path", { class: "arrow", d: `M${xs[i]},${base + 1} l${-ARROW},${-ARROW * 1.6} h${2 * ARROW} z` }));
+  });
+  // draw longer arcs first, so the labels of shorter ones stay on top
+  arcEls.reverse();
+  g.append(...rootEls, ...arcEls, ...words);
+  const root = svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img",
+                            "aria-label": "Dependency structure of the sentence" }, g);
+  const box = el("div", { className: "deps" });
+  box.append(root);
+  // after insertion: scroll so the match is in the middle
+  const first = toks.findIndex(t => t.inMatch);
+  box.centerMatch = () => { if (first >= 0) box.scrollLeft = xs[first] - box.clientWidth / 2; };
+  return box;
+}
+
+function detailContent(h, info) {
+  const meta = el("div", { className: "detail-meta" },
+    el("span", {}, el("b", { textContent: "Text " }), h.sigle),
+    ...(h.title ? [el("span", {}, el("b", { textContent: "Title " }), h.title)] : []),
+    el("span", {}, el("b", { textContent: "CEFR " }), h.cefr || "–"),
+    el("span", {}, el("b", { textContent: "L1 " }), h.l1 || "–"));
+  const used = LAYERS.filter(([k]) => info.tokens.some(t => t.anno[k]));
+  const extra = [...new Set(info.tokens.flatMap(t => Object.keys(t.anno)))]
+    .filter(k => !LAYERS.some(([l]) => l === k)).map(k => [k, k]);
+  const cols = [...used, ...extra];
+  const head = el("tr", {}, el("th", { textContent: "#" }), el("th", { textContent: "Token" }),
+    ...cols.map(([, label]) => el("th", { textContent: label })));
+  const rows = info.tokens.map((t, i) => el("tr", { className: t.inMatch ? "in-match" : "" },
+    el("td", { className: "num", textContent: i + 1 }),
+    el("td", { className: "tok", textContent: t.form }),
+    ...cols.map(([k]) => {
+      const v = (t.anno[k] || []).join(" / ");
+      if (k !== "dakoda/d" || !v) return el("td", { textContent: v });
+      const target = t.headTok ? `${t.headTok.form} (${t.headTok.pos - info.first + 1})` : "";
+      return el("td", {}, v, target ? el("span", { className: "head", textContent: " → " + target }) : "");
+    })));
+  // token table on the left, dependency diagram next to it (stacked on narrow screens)
+  const body = el("div", { className: "detail-body" }, el("div", { className: "anno" },
+    el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows))));
+  if (info.tokens.some(t => t.headTok)) body.append(dependencyDiagram(info));
+  return [meta, body];
+}
+
+function hitRows(h, cols) {
+  const open = expanded.has(h.id);
+  const row = el("tr", { className: "hit", tabIndex: 0, title: "Show all annotations of this hit" },
+    ...cols.map(c => cell(c, h)));
+  row.setAttribute("aria-expanded", open);
+  const toggle = () => { open ? expanded.delete(h.id) : expanded.add(h.id); render(); };
+  row.addEventListener("click", e => { if (!getSelection().toString()) toggle(); });  // keep text selection usable
+  row.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  if (!open) return [row];
+  const td = el("td", { colSpan: cols.length }, el("div", { className: "detail-meta", textContent: "Loading annotations…" }));
+  loadDetails(h).then(info => {
+    td.replaceChildren(...detailContent(h, info));
+    td.querySelector(".deps")?.centerMatch();
+    // long sentences: scroll the token table so the match is visible
+    const box = td.querySelector(".anno"), hit = box.querySelector("tr.in-match");
+    if (hit && hit.offsetTop + hit.offsetHeight > box.clientHeight) box.scrollTop = hit.offsetTop - box.clientHeight / 3;
+  })
+    .catch(e => td.replaceChildren(el("div", { className: "note", textContent: "Could not load the annotations: " + e.message })));
+  return [row, el("tr", { className: "detail" }, td)];
+}
+
+function render() {
+  const out = $("out");
+  if (!result) return;
+  const { total } = result;
+  const local = !!state.sort || complete(result);  // page in the browser
+  const hits = local ? sortedHits() : result.page.hits;
+  const pages = Math.max(1, Math.ceil((local ? hits.length : total) / PAGE_SIZE));
+  const page = Math.min(state.page, pages);
+  const shown = local ? hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : hits;
+
+  const pager = el("div", { className: "pager" });
+  if (pages > 1) {
+    pager.append(
+      el("button", { type: "button", textContent: "‹ Prev", disabled: page <= 1, onclick: () => goPage(page - 1) }),
+      el("span", { textContent: `Page ${page} of ${pages.toLocaleString()}` }),
+      el("button", { type: "button", textContent: "Next ›", disabled: page >= pages, onclick: () => goPage(page + 1) }),
+    );
+  }
+  const status = el("div", { className: "status" },
+    el("span", {}, el("strong", { textContent: total.toLocaleString() }),
+       ` ${total === 1 ? "hit" : "hits"} in ${result.texts.toLocaleString()} texts`),
+    pager);
+  const parts = [status];
+  if (/\bwithin\s+s\s*$/.test(state.q)) {
+    parts.push(el("div", { className: "note",
+      textContent: "With “within s”, KorAP returns and highlights the whole sentence instead of the matched words. " +
+                   "To keep the match, leave it out and use gaps that cannot cross a sentence end, e.g. [p!=\"$[.]\"]{0,8} instead of []{0,8}." }));
+  }
+  if (/<stage\//.test(state.q) && !STAGE_OK.test(state.q)) {
+    parts.push(el("div", { className: "note",
+      textContent: "KorAP handles stage tags reliably only alone (<stage/c=INV>) or followed by exactly one token, " +
+                   "the stage verb itself (<stage/c=INV> [l=\"sein\"]). In other positions the hits are shifted or missing." }));
+  }
+  if (state.sort && total > hits.length) {
+    parts.push(el("div", { className: "note",
+      textContent: `Sorting uses the first ${hits.length.toLocaleString()} of ${total.toLocaleString()} hits. Narrow the query or the corpus to sort all of them.` }));
+  }
+  if (!total) { out.replaceChildren(...parts); return; }
+
+  const cols = COLUMNS.filter(c => visible[c.key]);
+  const head = el("tr", {}, ...cols.map(c => {
+    const sorted = state.sort === c.key;
+    const arrow = sorted ? (state.desc ? "▼" : "▲") : "";
+    return el("th", { className: c.key + (sorted ? " sorted" : ""),
+                      ariaSort: sorted ? (state.desc ? "descending" : "ascending") : "none" },
+      el("button", { type: "button", title: `Sort by ${c.label.toLowerCase()}`, onclick: () => setSort(c.key) },
+        c.label, el("span", { className: "arrow", textContent: arrow })));
+  }));
+  const rows = shown.flatMap(h => hitRows(h, cols));
+  parts.push(columnsRow, el("div", { className: "results" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows))));
+  out.replaceChildren(...parts);
+}
+
+// The link to KorAP's own interface carries the current query and corpus.
+function updateKorapLink() {
+  const link = $("korap-link"), base = link.href.split("?")[0];
+  const p = new URLSearchParams();
+  if (state.q) { p.set("q", korapQuery(state.q)); p.set("ql", "cqp"); }
+  if (state.cq) p.set("cq", state.cq);
+  link.href = base + (p.size ? "?" + p : "");
+}
+
+function applyUrl() {
+  state = stateFromUrl();
+  updateKorapLink();
+  $("query").value = state.q;
+  $("corpus").value = state.cq;
+  if ($("corpus").value !== state.cq) $("corpus").value = "";  // unknown corpus in URL
+  update();
+}
+
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  state = { ...state, q: shortQuery($("query").value.trim()), cq: $("corpus").value, page: 1 };
+  result = null;  // a new search always asks KorAP again
+  pushState();
+  update();
+});
+$("corpus").addEventListener("change", () => { if ($("query").value.trim()) $("form").requestSubmit(); });
+
+// --- natural language -> CQP (local LLM, see scripts/nl2cqp.py) -------------------
+$("nlform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("nl").value.trim();
+  const info = $("nlinfo");
+  if (!text) return;
+  $("translate").disabled = true;
+  info.hidden = false;
+  info.className = "nlinfo";
+  info.replaceChildren("Translating…");
+  let r;
+  try {
+    r = await (await fetch("translate?" + new URLSearchParams({ text }))).json();
+  } catch (err) {
+    r = { error: "Translation failed: " + err.message };
+  } finally {
+    $("translate").disabled = false;
+  }
+  if (r.cqp) r.cqp = shortQuery(r.cqp);
+  if (!r.cqp) {
+    info.className = "nlinfo warn";
+    info.replaceChildren(r.error || "No query could be generated.");
+    return;
+  }
+  const parts = [el("code", { textContent: r.cqp })];
+  if (r.explanation) parts.push(" — " + r.explanation);
+  if (r.error) {
+    info.className = "nlinfo warn";
+    parts.push(el("div", { textContent: "KorAP could not run this query: " + r.error + " Please correct it in the CQP field." }));
+  } else {
+    if (r.hits === 0) parts.push(el("div", { textContent: "This query finds nothing in the whole index — the translation is probably off." }));
+    parts.push(el("div", { className: "hint", textContent: "Generated automatically by a local language model (" + r.model + "). Check that the query matches what you meant; you can edit it below." }));
+  }
+  info.replaceChildren(...parts);
+  $("query").value = r.cqp;
+  if (!r.error) $("form").requestSubmit();
+});
+window.addEventListener("popstate", applyUrl);
+
+for (const q of EXAMPLES) {
+  $("examples").append(el("code", { textContent: q, title: "Use this query",
+    onclick: () => { $("query").value = q; $("form").requestSubmit(); } }));
+}
+
+loadCorpora().then(() => {
+  applyUrl();
+  // ?nl=... translates a natural-language request on load (shareable links)
+  const nl = new URLSearchParams(location.search).get("nl");
+  if (nl && !state.q) { $("nl").value = nl; $("nlform").requestSubmit(); }
+});
+$("query").focus();
+</script>
+</body>
+</html>

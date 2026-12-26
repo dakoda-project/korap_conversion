@@ -58,7 +58,7 @@ def l1_names(meta: MetaData) -> list[str]:
     return names
 
 
-def text_header(sigle: Sigle, meta: MetaData) -> str:
+def text_header(sigle: Sigle, meta: MetaData, view: str = "learner", view_name: str = "") -> str:
     socio = meta.learner.sociodemographic
     prof = meta.text.proficiency
     title = _value(meta.task.task_title) or sigle.text
@@ -68,6 +68,8 @@ def text_header(sigle: Sigle, meta: MetaData) -> str:
         ("string", "age", _value(socio.learner_socio_ageProduction)),
         ("string", "taskId", _value(meta.task.task_id)),
         ("string", "textIdOrig", _value(meta.text.text_ID_orig)),
+        ("string", "view", view),
+        ("string", "dakodaView", view_name),
     ]
     fields += [("keyword", "L1", name) for name in l1_names(meta)]
     return (

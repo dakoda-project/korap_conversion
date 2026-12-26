@@ -15,10 +15,17 @@ QUERIES = [
     ("UD dependency", 'node ->dakoda/d[func="amod"] node', "annis", None),
     ("topological field", "<dakoda/c=VF>", "poliqarp", None),
     ("stage", "<stage/c=INV>", "poliqarp", None),
+    ("default foundry: lemma", "[l=gehen]", "poliqarp", None),
+    ("default foundry: STTS", "[p=VVFIN]", "poliqarp", None),
+    ("default foundry: topological field", "<c=VF>", "poliqarp", None),
     ("sentence", "<base/s=s>", "poliqarp", None),
     ("metadata: cefr", "[dakoda/u=VERB]", "poliqarp", 'cefr = "B1"'),
     ("metadata: L1", "[dakoda/u=VERB]", "poliqarp", 'L1 ~ "Russisch"'),
-    ("metadata: corpus", "[dakoda/u=VERB]", "poliqarp", 'corpusSigle = "DAKODA"'),
+    ("corpus: learner", "[dakoda/u=VERB]", "poliqarp", 'corpusSigle = "MERL-L2-learner"'),
+    ("corpus: TH", "[dakoda/u=VERB]", "poliqarp", 'corpusSigle = "MERL-L2-TH"'),
+    ("TH: stage", "<stage/c=INV>", "poliqarp", 'corpusSigle = "MERL-L2-TH"'),
+    ("TH: dependency", 'node ->dakoda/d[func="nsubj"] node', "annis", 'corpusSigle = "MERL-L2-TH"'),
+    ("metadata: view", "[dakoda/u=VERB]", "poliqarp", 'view = "TH" & docSigle = "MERL-L2-TH/MERL-L2"'),
 ]
 
 
