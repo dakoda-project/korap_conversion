@@ -562,7 +562,7 @@ function dependencyDiagram(info) {
   for (const w of widths) { xs.push(x + w / 2); x += w; }
   const width = x + PAD;
   const top = 18 + (roots.length ? 10 : 0), base = top + maxLevel * LEVEL + 8;
-  const height = base + 54;
+  const height = base + 68;  // room below the stage row for an overlay scrollbar
 
   // spread the arc ends at one word so they do not overlap; lower arcs further out
   const ends = toks.map(() => ({ left: [], right: [] }));
