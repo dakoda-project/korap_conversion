@@ -539,10 +539,11 @@ function dependencyDiagram(info) {
     const j = t.headTok ? index.get(t.headTok) : undefined;
     return label && j !== undefined && j !== i ? [{ dep: i, head: j, label, lo: Math.min(i, j), hi: Math.max(i, j) }] : [];
   });
-  // level: one above the highest arc nested inside it
+  // level: one above all shorter arcs that share a gap between words with it, so neither nested
+  // nor crossing arcs are drawn on top of each other
   arcs.sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo));
   for (const a of arcs) {
-    a.level = 1 + Math.max(0, ...arcs.filter(b => b !== a && b.level && b.lo >= a.lo && b.hi <= a.hi).map(b => b.level));
+    a.level = 1 + Math.max(0, ...arcs.filter(b => b.level && b.lo < a.hi && b.hi > a.lo).map(b => b.level));
   }
   const maxLevel = Math.max(1, ...arcs.map(a => a.level));
   // tokens without a head but with dependents are roots
