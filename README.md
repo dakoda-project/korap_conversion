@@ -9,7 +9,7 @@ The pipeline has two separate parts:
 
 ## Requirements
 
-- Python 3.9–3.13 (default: `python3.12`, change with `PYTHON_FOR_VENV=...`)
+- Python 3.9–3.13; 3.14 is blocked only by dakoda-core 0.2.0 (default: the newest of `python3.13` … `python3.10`, else `python3`; change with `PYTHON_FOR_VENV=...`)
 - Java 21 or newer (for korapxmltool; set `JAVA_HOME=...` if needed)
 - Docker with Compose (Docker Desktop, OrbStack, …)
 - `make`, `curl`, `git`

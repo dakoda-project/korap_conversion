@@ -2,13 +2,14 @@
 name = "dakoda2korap"
 version = "0.1.0"
 description = "Convert DAKODA XMI corpora to KorAP-XML for ingestion into KorAP"
-requires-python = ">=3.9,<3.14"
+requires-python = ">=3.9"
 dependencies = [
-    "dakoda-core>=0.2.0,<0.3",
+    "dakoda-core>=0.2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# the tests build CASes directly
+dev = ["pytest>=8", "dkpro-cassis>=0.10.1"]
 
 [project.scripts]
 dakoda2korap = "dakoda2korap.cli:main"

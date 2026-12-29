@@ -26,7 +26,8 @@ NL_MODEL ?= qwen3:8b
 # Kalamar templates describing the corpus (see KorAP-Docker's custom/README.md)
 KALAMAR_TEMPLATES ?= $(BUILD_DIR)/custom
 
-PYTHON_FOR_VENV ?= python3.12
+# newest Python that dakoda-core supports (0.2.0: < 3.14), else python3
+PYTHON_FOR_VENV ?= $(firstword $(foreach p,python3.13 python3.12 python3.11 python3.10 python3,$(if $(shell command -v $(p)),$(p))))
 VENV ?= .venv
 PYTHON := $(VENV)/bin/python
 # the UI only needs the standard library
